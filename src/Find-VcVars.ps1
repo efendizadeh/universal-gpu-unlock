@@ -36,7 +36,7 @@ function Find-VcVars {
 function Publish-SignedEfi([string]$Build, [string]$Name, [switch]$RequireSigning) {
     $bin = Join-Path (Split-Path -Parent $PSScriptRoot) 'bin'
     if (-not (Test-Path -LiteralPath $bin -PathType Container)) { return }
-    $thumbprint = '9A473CC6F043EA7E826D9FEBE8748AC5522A075A'
+    $thumbprint = 'DAC5BA191F77E991D3C28107904D22ECC42B6263'
     $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -ErrorAction SilentlyContinue
     if (-not $certificate -or -not $certificate.HasPrivateKey) {
         if ($RequireSigning) {
