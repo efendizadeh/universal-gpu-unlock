@@ -6,7 +6,7 @@ use gpu_unlock::model::VERSION_TAG;
 use gpu_unlock::older::{Older, VERSIONS};
 
 const PAGE: &str = "https://brightraider.github.io/universal-gpu-unlock/";
-const RELEASES: &str = "https://github.com/BrightRaider/universal-gpu-unlock/releases/latest";
+const RELEASES: &str = "https://github.com/efendizadeh/universal-gpu-unlock/releases/latest";
 const PYTHON: &str = "https://www.python.org/downloads/";
 pub const PROJECTS: [(&str, T, &str); 3] = [
     ("BrightRaider", T::ProjectDisplay, "https://github.com/BrightRaider/BrightRaider"),
