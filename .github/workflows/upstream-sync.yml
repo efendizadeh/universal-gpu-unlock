@@ -1,0 +1,129 @@
+name: Upstream sync
+
+on:
+  schedule:
+    # POSIX */2 in the day-of-month field resets at each month boundary.
+    # A UTC day-number check below gives a continuous two-day cadence.
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'efendizadeh/universal-gpu-unlock' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/custom-signing')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - name: Check stable releases every other UTC day or on demand
+        id: latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]] && (( $(date -u +%s) / 86400 % 2 != 0 )); then
+            echo "Off day. No upstream request today." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tag=$(gh api repos/BrightRaider/universal-gpu-unlock/releases/latest \
+            --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected stable tag"; exit 1; }
+          current=$(gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/src/win/Cargo.toml?ref=$GITHUB_SHA" \
+            | python3 -c 'import sys,tomllib; print("v" + tomllib.load(sys.stdin.buffer)["package"]["version"])')
+          [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid local version"; exit 1; }
+          echo "Fork: $current. Latest stable upstream: $tag." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$current" == "$tag" || "$(printf '%s\n' "$current" "$tag" | sort -V | tail -1)" == "$current" ]]; then
+            echo "No newer release. No branch or build needed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  stage:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare a review branch without running upstream code
+        shell: bash
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          branch="upstream/$TAG"
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            echo "Review branch $branch already exists. Left unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch --no-tags https://github.com/BrightRaider/universal-gpu-unlock.git "refs/tags/$TAG"
+          target=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+          if git merge-base --is-ancestor "$target" HEAD; then
+            echo "::error::Tag is already in history but the package version is older."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-commit --no-ff "$target" || {
+            echo "::error::Upstream merge failed. Resolve manually before signing."
+            git diff --name-only --diff-filter=U
+            exit 1
+          }
+          git diff --cached --quiet HEAD -- .github/workflows || {
+            echo "::error::Workflow changes require manual review."
+            exit 1
+          }
+          python3 - <<'PY'
+          import hashlib, os, subprocess, tomllib
+          def read(path):
+              mode = subprocess.check_output(['git', 'ls-files', '--stage', '--', path]).split()[:1]
+              if mode not in ([b'100644'], [b'100755']):
+                  raise SystemExit('Missing or unexpected file type: ' + path)
+              return subprocess.check_output(['git', 'show', ':' + path])
+          cert = read('AdaUnlock_SecureBoot.cer')
+          if hashlib.sha256(cert).hexdigest() != 'c7590367a475b3931844e6240304bb4b85394a9d404db6edbde88d5d2babafe4':
+              raise SystemExit('Fork certificate changed')
+          pin = hashlib.sha1(cert).hexdigest().upper()  # Windows certificate selector
+          if ("$thumbprint = '" + pin + "'") not in read('src/Find-VcVars.ps1').decode():
+              raise SystemExit('Signing certificate selector changed')
+          for file, name, url in [
+              ('release.rs', 'API', 'https://api.github.com/repos/efendizadeh/universal-gpu-unlock/releases/latest'),
+              ('release.rs', 'FILES', 'https://github.com/efendizadeh/universal-gpu-unlock/releases/download/'),
+              ('view.rs', 'RELEASES', 'https://github.com/efendizadeh/universal-gpu-unlock/releases/latest'),
+          ]:
+              if f'const {name}: &str = "{url}";' not in read('src/win/src/app/' + file).decode():
+                  raise SystemExit('Unexpected update URL: ' + name)
+          if 'v' + tomllib.loads(read('src/win/Cargo.toml').decode())['package']['version'] != os.environ['TAG']:
+              raise SystemExit('Package version differs from the release tag')
+          PY
+          git commit -m "Merge stable upstream $TAG for review"
+          echo "prepared=yes" >> "$GITHUB_OUTPUT"
+        id: merge
+      - name: Create a new branch only
+        if: steps.merge.outputs.prepared == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="refs/heads/upstream/$TAG"
+          # An empty lease permits creation only, never updating an existing ref.
+          git -c credential.helper='!gh auth git-credential' push --force-with-lease="$ref:" origin "HEAD:$ref"
+          echo "[Review $TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...upstream/$TAG). No release published." >> "$GITHUB_STEP_SUMMARY"

@@ -2,34 +2,17 @@ name: Build and host tests
 on:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'tools/**'
-      - 'assets/**'
-      - 'docs/**'
-      - 'README.md'
-      - 'DOCUMENTATION.md'
-      - 'CHANGELOG.md'
-      - 'bin/**'
-      - '.github/workflows/gpu-topology-diagnostic.yml'
   pull_request:
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'tools/**'
-      - 'assets/**'
-      - 'docs/**'
-      - 'README.md'
-      - 'DOCUMENTATION.md'
-      - 'CHANGELOG.md'
-      - 'bin/**'
-      - '.github/workflows/gpu-topology-diagnostic.yml'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: gpu-build-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   host:
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
       - name: Initialize persistent activity log before checkout
@@ -43,7 +26,24 @@ jobs:
             gcc --version | head -n 1
             clang --version | head -n 1
           } > "$RUNNER_TEMP/gu-log/host.log" 2>&1
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select an unpublished stable version on main only
+        id: version
+        if: github.repository == 'efendizadeh/universal-gpu-unlock' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$(python3 -c 'import tomllib; print("v" + tomllib.load(open("src/win/Cargo.toml", "rb"))["package"]["version"])')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          refs=$(git ls-remote "$remote" "refs/tags/$tag" refs/heads/main)
+          if grep -q "refs/tags/$tag$" <<< "$refs"; then
+            echo "Tag $tag exists. Keeping it unchanged." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ $(awk '$2=="refs/heads/main"{print $1}' <<< "$refs") == "$GITHUB_SHA" ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
       - name: Compile and execute bounded host tests
         shell: bash
         run: |
@@ -73,7 +73,7 @@ jobs:
         shell: bash
         run: |
           { echo "final_utc=$(date -u +%FT%TZ)"; git status --short || true; } >> "$RUNNER_TEMP/gu-log/host.log" 2>&1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: gpu-topology-host-activity-${{ github.run_id }}
@@ -87,7 +87,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\gu-log" | Out-Null
           @("event=$env:GITHUB_EVENT_NAME sha=$env:GITHUB_SHA ref=$env:GITHUB_REF run=$env:GITHUB_RUN_ID", "utc=$((Get-Date).ToUniversalTime().ToString('o'))", "host=$env:RUNNER_OS", "powershell=$($PSVersionTable.PSVersion)") | Out-File -Encoding utf8 "$env:RUNNER_TEMP\gu-log\efi.log"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Compile isolated diagnostic EFI with MSVC
         shell: pwsh
         run: |
@@ -108,13 +110,13 @@ jobs:
           "final_utc=$((Get-Date).ToUniversalTime().ToString('o'))" | Out-File -Append "$env:RUNNER_TEMP\gu-log\efi.log"
           git status --short 2>&1 | Out-File -Append "$env:RUNNER_TEMP\gu-log\efi.log"
           Get-PSDrive -PSProvider FileSystem | Format-Table | Out-String | Out-File -Append "$env:RUNNER_TEMP\gu-log\efi.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: gpu-topology-efi-activity-${{ github.run_id }}
           path: ${{ runner.temp }}/gu-log/efi.log
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success()
         with:
           name: gpu-topology-diagnostic-unsigned-${{ github.sha }}
@@ -123,7 +125,9 @@ jobs:
   firmware:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Build BOOTX64.EFI and AdaUnlockDxe.efi with MSVC
         shell: pwsh
         run: |
@@ -134,12 +138,35 @@ jobs:
             if (-not (Test-Path -LiteralPath $file)) { throw "Build output missing: $file" }
             Get-FileHash -LiteralPath $file -Algorithm SHA256 | Format-List | Out-String
           }
-      - name: Build and test the Windows programs
+      - name: Exercise signing and package checks with a disposable key
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\src\Build-Gpu-Unlock-Cli.ps1
-          foreach ($file in '.\bin\gpu-unlock.exe', '.\Universal-GPU-Unlock.exe') { if (-not (Test-Path $file)) { throw "$file missing" } }
+          $der = (Resolve-Path AdaUnlock_SecureBoot.cer).Path
+          $original = [IO.File]::ReadAllBytes($der)
+          $test = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Disposable CI test' -KeyExportPolicy NonExportable -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation Cert:\CurrentUser\My
+          try {
+            [IO.File]::WriteAllBytes($der, $test.RawData)
+            Copy-Item src/build/AD102-EXPERIMENTAL.EFI bin/BOOTX64.EFI -Force
+            Copy-Item src/build_dxe/AdaUnlockDxe.efi bin/AdaUnlockDxe.efi -Force
+            foreach ($file in 'bin/BOOTX64.EFI','bin/AdaUnlockDxe.efi') {
+              $sig = Set-AuthenticodeSignature -FilePath $file -Certificate $test -HashAlgorithm SHA256
+              if ($sig.SignerCertificate.Thumbprint -ne $test.Thumbprint) { throw "Test signing failed for $file" }
+            }
+            & .\src\Build-Gpu-Unlock-Cli.ps1
+            & .\src\Build-Release-Zip.ps1 -WorkingTree -RequireSigned -OutPath "$env:RUNNER_TEMP\test.zip"
+          } finally {
+            [IO.File]::WriteAllBytes($der, $original)
+            Remove-Item "Cert:\CurrentUser\My\$($test.Thumbprint)" -DeleteKey
+          }
+      - name: Rebuild Windows programs with the fork certificate
+        shell: pwsh
+        run: |
+          if ((Get-FileHash AdaUnlock_SecureBoot.cer).Hash -ne 'C7590367A475B3931844E6240304BB4B85394A9D404DB6EDBDE88D5D2BABAFE4') { throw 'Wrong public certificate' }
+          & .\src\Build-Gpu-Unlock-Cli.ps1 -SkipTests
+          $stage = New-Item -ItemType Directory "$env:RUNNER_TEMP\unsigned"
+          Copy-Item src/build/AD102-EXPERIMENTAL.EFI "$stage\BOOTX64.EFI"
+          Copy-Item src/build_dxe/AdaUnlockDxe.efi,bin/gpu-unlock.exe,Universal-GPU-Unlock.exe $stage
       - name: Run MSVC host tests (all 15 suites)
         shell: pwsh
         run: '& .\tests\Run-MsvcHostTests.ps1 -OutDir "$env:RUNNER_TEMP\msvc-host-tests"'
@@ -159,13 +186,130 @@ jobs:
       - name: Run mocked Windows setup and diagnostic tests
         shell: powershell
         run: .\tests\Run-WindowsHostTests.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success()
         with:
           name: firmware-unsigned-${{ github.sha }}
-          path: |
-            src/build/AD102-EXPERIMENTAL.EFI
-            src/build_dxe/AdaUnlockDxe.efi
-            src/win/target/release/gpu-unlock.exe
-            src/win/target/release/Universal-GPU-Unlock.exe
+          path: ${{ runner.temp }}/unsigned
+          retention-days: 2
           if-no-files-found: error
+  sign:
+    needs: [host, efi, firmware]
+    if: github.repository == 'efendizadeh/universal-gpu-unlock' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.host.outputs.tag != ''
+    runs-on: windows-latest
+    environment: release
+    permissions: {}
+    steps:
+      # Do not check out or execute project code on this runner.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: firmware-unsigned-${{ github.sha }}
+          path: incoming
+      - name: Sign only the two EFI images
+        shell: pwsh
+        env:
+          PFX_DATA: ${{ secrets.SIGNING_PFX_BASE64 }}
+          PFX_PASS: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pfx = Join-Path $env:RUNNER_TEMP 'release.pfx'
+          $pin = 'C7590367A475B3931844E6240304BB4B85394A9D404DB6EDBDE88D5D2BABAFE4'
+          $cert = $null
+          try {
+            if (!$env:PFX_PASS -or !$env:PFX_DATA) { throw 'Missing signing credentials' }
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_DATA))
+            $password = ConvertTo-SecureString $env:PFX_PASS -AsPlainText -Force
+            Remove-Item Env:PFX_DATA,Env:PFX_PASS
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            if (@($cert).Count -ne 1 -or !$cert.HasPrivateKey -or $cert.GetCertHashString('SHA256') -ne $pin) { throw 'Signing certificate mismatch' }
+            New-Item -ItemType Directory signed | Out-Null
+            foreach ($file in 'BOOTX64.EFI','AdaUnlockDxe.efi') {
+              Copy-Item -LiteralPath "incoming/$file" -Destination "signed/$file"
+              $sig = Set-AuthenticodeSignature -FilePath "signed/$file" -Certificate $cert -HashAlgorithm SHA256
+              if ($sig.SignerCertificate.GetCertHashString('SHA256') -ne $pin -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') { throw "Failed to sign $file" }
+              Write-Output "$file signer SHA256 $pin"
+            }
+          } finally {
+            Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+            if ($cert) { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-${{ github.sha }}
+          path: |
+            signed/BOOTX64.EFI
+            signed/AdaUnlockDxe.efi
+          retention-days: 2
+          if-no-files-found: error
+  package:
+    needs: [host, sign]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: firmware-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/built
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-${{ github.sha }}
+          path: ${{ runner.temp }}/signed
+      - name: Verify the pinned signer, build the ZIP and test offline installation files
+        shell: pwsh
+        env:
+          TAG: ${{ needs.host.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item "$env:RUNNER_TEMP\signed\BOOTX64.EFI","$env:RUNNER_TEMP\signed\AdaUnlockDxe.efi","$env:RUNNER_TEMP\built\gpu-unlock.exe" bin -Force
+          Copy-Item "$env:RUNNER_TEMP\built\Universal-GPU-Unlock.exe" . -Force
+          & .\src\Build-Release-Zip.ps1 -WorkingTree -RequireSigned
+          $zip = "Universal_GPU_Unlock_$env:TAG.zip"
+          $out = (New-Item -ItemType Directory "$env:RUNNER_TEMP\release").FullName
+          Copy-Item $zip,"$zip.sha256",'Universal-GPU-Unlock.exe','AdaUnlock_SecureBoot.cer','README-Install-RU.txt' $out
+          $env:GU_PACKAGE_TEST_DIR = (New-Item -ItemType Directory "$env:RUNNER_TEMP\offline").FullName
+          Copy-Item "$out\*" $env:GU_PACKAGE_TEST_DIR
+          Push-Location src/win
+          cargo test --locked
+          if ($LASTEXITCODE) { throw 'Signed package tests failed' }
+          cargo test --locked built_zip_works_offline -- --ignored
+          if ($LASTEXITCODE) { throw 'Offline ZIP failed' }
+          Pop-Location
+          $lines = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name }
+          [IO.File]::WriteAllText("$out\SHA256SUMS", ($lines -join [char]10) + [char]10)
+          Get-Content "$out\SHA256SUMS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+          retention-days: 3
+          if-no-files-found: error
+  publish:
+    needs: [host, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-${{ github.sha }}
+          path: dist
+      - name: Publish a new release without overwriting prior versions
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.host.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          zip="Universal_GPU_Unlock_$TAG.zip"
+          files=(Universal-GPU-Unlock.exe "$zip" "$zip.sha256" AdaUnlock_SecureBoot.cer README-Install-RU.txt)
+          sha256sum --check --strict SHA256SUMS
+          diff -u <(printf '%s\n' "${files[@]}" | sort) <(awk '{print $2}' SHA256SUMS | sort)
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) == "$GITHUB_SHA" ]]
+          gh release create "$TAG" "${files[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Universal GPU Unlock $TAG (efendizadeh)" \
+            --notes "Independent fork of BrightRaider/universal-gpu-unlock. Both EFI images are signed with the fork's UEFI certificate. The Windows programs are unsigned. Read README-Install-RU.txt before setup. Use the packaged ZIP or EXE from this release. Hardware boot is untested."
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.digest] | @tsv'

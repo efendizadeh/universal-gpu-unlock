@@ -1,3 +1,15 @@
+## Windows builds by efendizadeh
+
+**[Download the latest release](https://github.com/efendizadeh/universal-gpu-unlock/releases/latest)** · **[Установка на русском](README-Install-RU.txt)** · [Upstream](https://github.com/BrightRaider/universal-gpu-unlock)
+
+Use the packaged release ZIP or the release EXE. The binaries in the Git tree and GitHub source archives come from upstream and do not match this fork's certificate. Only the two EFI images in the release package are signed. The Windows executables are unsigned. Hardware results and compatibility claims below refer to upstream.
+
+For Secure Boot, review the guide before adding any certificate. Verify the SHA-256 of `AdaUnlock_SecureBoot.cer` against `C7590367A475B3931844E6240304BB4B85394A9D404DB6EDBDE88D5D2BABAFE4`. Retain all existing platform keys. Trusting this certificate authorizes other EFI binaries signed with the same key.
+
+**Maintenance.** Upstream Sync checks for stable releases every other UTC day or on manual dispatch. Review the proposed branch and merge through a pull request. Build and host tests uses a disposable signing key for tests. Only a new stable version on `main` can proceed to isolated signing, package verification and release. Existing tags are preserved.
+
+---
+
 <div align="center">
 
 # Universal GPU Unlock
@@ -6,8 +18,8 @@
 
 Pre-boot UEFI Tensor Core unlocker for NVIDIA RTX 40 (Ada), RTX 30 (Ampere) & RTX 20 (Turing) GPUs.
 
-[![GitHub Release](https://img.shields.io/github/v/release/BrightRaider/universal-gpu-unlock?color=blue&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/BrightRaider/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/BrightRaider/universal-gpu-unlock/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/efendizadeh/universal-gpu-unlock?color=blue&logo=github)](https://github.com/efendizadeh/universal-gpu-unlock/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/efendizadeh/universal-gpu-unlock/total?color=green&logo=github)](https://github.com/efendizadeh/universal-gpu-unlock/releases)
 [![Stars](https://img.shields.io/github/stars/BrightRaider/universal-gpu-unlock?style=social)](https://github.com/BrightRaider/universal-gpu-unlock)
 [![Safety](https://img.shields.io/badge/Safety-RAM--Only-success.svg)](#safety--anti-cheat)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20A%20Coffee-ff5e5b?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/brightraider)
@@ -48,10 +60,10 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 
 </details>
 
-1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Unlock my card**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
+1. **Set up (`Universal-GPU-Unlock.exe`):** **[Download the program](https://github.com/efendizadeh/universal-gpu-unlock/releases/latest/download/Universal-GPU-Unlock.exe)**, open it and click **Unlock my card**. It checks your PC, gets the files from GitHub and sets everything up. You do not need a USB stick:
    - **Restart once:** A black screen counts down 10 seconds and unlocks your card, then Windows starts. *(Keep the PC switched on until Windows is up.)* From then on, every start unlocks automatically.
    - **Rather with a USB stick?** Click **Prepare a USB stick** and go on with step 2. That is good for several PCs, or if you want to try it once first.
-   - **PC without internet?** Get the **[ZIP](https://github.com/BrightRaider/universal-gpu-unlock/releases/latest)** on another PC, extract it and open the program in it.
+   - **PC without internet?** Get the **[ZIP](https://github.com/efendizadeh/universal-gpu-unlock/releases/latest)** on another PC, extract it and open the program in it.
 2. **Only With a USB Stick: Boot & Unlock (`F8` / `F11` / `F12`):** Start from the USB drive and press a key. `[L]` switches the language, `[Space]` pauses:
    - `[U]` **Unlock Once:** Unlocked for this session, until you shut the PC down.
    - `[P]` **Unlock + Sleep:** Also stays unlocked after Windows Sleep *(RTX 30/40)*.
@@ -65,7 +77,7 @@ I built Universal GPU Unlock as a PC gamer who runs local AI on the same machine
 > [!IMPORTANT]
 > **First-Boot Checklist:**
 > - **BIOS:** Set **CSM = Disabled** (Pure UEFI). This is required for a picture and a clean driver start. **Above 4G Decoding** + **Resizable BAR** are optional and add speed.
-> - **Secure Boot:** Switch it off or [add my key](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
+> - **Secure Boot:** [Read the enrollment guide](README-Install-RU.txt) and [append the fork certificate](#secure-boot--anti-cheat). With BitLocker, keep your recovery key at hand.
 > - **RTX 20:** The setup switches on the extra setting for these cards by itself. With a USB stick, switch it on in the program first. After sleep mode, restart the PC (Hibernate is available as an optional Start menu switch).
 
 ---

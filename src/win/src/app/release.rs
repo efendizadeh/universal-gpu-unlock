@@ -15,8 +15,8 @@ use windows_sys::Win32::Networking::WinHttp::*;
 use windows_sys::Win32::Security::WinTrust::*;
 
 pub const EXE: &str = "Universal-GPU-Unlock.exe";
-const API: &str = "https://api.github.com/repos/BrightRaider/universal-gpu-unlock/releases/latest";
-const FILES: &str = "https://github.com/BrightRaider/universal-gpu-unlock/releases/download/";
+const API: &str = "https://api.github.com/repos/efendizadeh/universal-gpu-unlock/releases/latest";
+const FILES: &str = "https://github.com/efendizadeh/universal-gpu-unlock/releases/download/";
 /// A release has about 90 MB.
 const MAX_SIZE: u64 = 500 << 20;
 

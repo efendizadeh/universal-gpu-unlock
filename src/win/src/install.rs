@@ -2488,9 +2488,16 @@ mod tests {
         };
         let copy = |to: &Path| deploy_manifest_transactional(to, &manifest, false, "de", None, None).map_err(|e| e.message);
 
-        // The released boot files count as mine.
+        // Archived upstream boot files belong to a different signer.
         let released = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-        for file in ["bin\\BOOTX64.EFI", "older\\v2.6.0\\BOOTX64.EFI", "older\\v2.4.1\\BOOTX64.EFI"] {
+        for file in ["older\\v2.6.0\\BOOTX64.EFI", "older\\v2.4.1\\BOOTX64.EFI"] {
+            let bytes = fs::read(released.join(file)).unwrap();
+            let upstream = stick("upstream", &bytes);
+            assert!(!owns_boot_folder(&upstream), "{file}");
+            assert!(copy(&upstream).unwrap_err().contains("USB_CONFLICT"));
+            assert_eq!(fs::read(upstream.join(MENU_FILE)).unwrap(), bytes);
+        }
+        for file in ["bin\\BOOTX64.EFI"] {
             let own = stick("own", &fs::read(released.join(file)).unwrap());
             assert!(owns_boot_folder(&own), "{file}");
             sync_owned_lang(&own, "zh").unwrap();
