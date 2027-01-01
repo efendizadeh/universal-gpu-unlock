@@ -29,7 +29,14 @@ on:
 permissions:
   contents: read
 jobs:
+  # Keep the existing Run workflow button usable before this branch is merged.
+  sync:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/custom-signing'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/upstream-sync.yml
   host:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/custom-signing'
     runs-on: ubuntu-latest
     steps:
       - name: Initialize persistent activity log before checkout
@@ -80,6 +87,7 @@ jobs:
           path: ${{ runner.temp }}/gu-log/host.log
           if-no-files-found: error
   efi:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/custom-signing'
     runs-on: windows-latest
     steps:
       - name: Initialize persistent EFI build log before checkout
@@ -121,6 +129,7 @@ jobs:
           path: src/build_diagnostic/GPU-TOPOLOGY-DIAGNOSTIC.EFI
           if-no-files-found: error
   firmware:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/custom-signing'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
