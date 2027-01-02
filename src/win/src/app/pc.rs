@@ -108,6 +108,7 @@ pub fn snapshot(files: Option<&Path>) -> (Pc, gpu_unlock::preflight::PreflightRe
         two_partitions: internal_boot::partition_count() > 1,
         encrypted: has_partition && internal_boot::partition_encrypted() == Some(true),
         no_display_at_boot: failed && no_display(run_logs),
+        damaged: damaged(run_logs).filter(|_| failed),
         has_log: report.firmware_boot.has_current_boot_log_proof,
         out_of_sight: !report.elevated && !has_partition && !found.installed_on_disk && turing_only(&report.display_adapters),
         fast_boot: report.firmware_boot.fast_boot_suspected,
@@ -152,6 +153,11 @@ fn to_uefi() -> ToUefi {
 /// says nothing about the reason, the one before it does.
 fn no_display(logs: &[RunLogCandidate]) -> bool {
     logs.iter().find(|l| !l.menu_action_only && !l.dxe_auto_disabled).is_some_and(|l| l.gops_not_found)
+}
+
+/// The start stopped at a damaged file: true if it is on a stick.
+fn damaged(logs: &[RunLogCandidate]) -> Option<bool> {
+    logs.iter().find(|l| !l.menu_action_only && !l.dxe_auto_disabled).filter(|l| l.files_damaged).map(|l| !l.internal && !l.dxe_run)
 }
 
 fn board() -> Board {
@@ -227,6 +233,9 @@ pub fn facts(pc: &Pc, snapshot: &gpu_unlock::preflight::PreflightReport) -> Fact
         awake: pc.switches.iter().find(|&&(s, _)| s == Switch::Awake).filter(|&&(_, on)| pc.laptop || on).map(|&(_, on)| on),
         hybrid: false,
         fast_startup: snapshot.fast_startup_resume,
+        // Windows also notes the end of a Fast Startup as a wake-up, right after the start.
+        slept: win32::get_last_wake_unix().zip(win32::last_start_unix()).is_some_and(|(wake, start)| wake > start + 180.0),
+        from_stick: None,
         diagnostics: pc.diagnostics.clone(),
     }
 }
@@ -264,11 +273,11 @@ pub fn save_choice(choice: Option<&Choice>) {
 }
 
 /// Result and error number of this start, and whether it stopped because the check for CSM was unclear.
-/// Up to v3.0.4 the menu always stopped there. Since v3.1.0 it can go on, so a stop of an older menu
-/// must not keep anybody from the setup that solves it (#121).
+/// Up to v3.0.4 the menu always stopped there, and v3.1.0 still did so on some laptops (#144). A stop of
+/// an older menu must not keep anybody from the setup that solves it (#121).
 fn this_start(code: &'static str, number: &'static str, log: Option<&RunLogCandidate>) -> (&'static str, &'static str, bool) {
     let unclear = code == "CSM_STOPPED" && log.is_some_and(|l| l.uncertain_csm);
-    let outdated = log.and_then(|l| version_order(l.version.as_deref()?)).is_some_and(|v| v < ([3, 1, 0], false));
+    let outdated = log.and_then(|l| version_order(l.version.as_deref()?)).is_some_and(|v| v < ([3, 1, 1], false));
     if unclear && outdated { ("UNKNOWN", "E12", false) } else { (code, number, unclear) }
 }
 
@@ -340,12 +349,12 @@ mod tests {
     fn an_unclear_stop_of_an_older_menu_does_not_block_the_setup() {
         let log = |version: Option<&str>, unclear| RunLogCandidate { version: version.map(Into::into), uncertain_csm: unclear, csm_stopped: true, ..Default::default() };
         let start = |version, unclear| this_start("CSM_STOPPED", "E01", Some(&log(version, unclear)));
-        for old in ["v3.0.0", "v3.0.4-test.1", "v3.0.4"] {
+        for old in ["v3.0.0", "v3.0.4", "v3.1.0-test.1", "v3.1.0"] {
             assert_eq!(start(Some(old), true), ("UNKNOWN", "E12", false), "{old}");
             // CSM that is really on has to be turned off for every version.
             assert_eq!(start(Some(old), false), ("CSM_STOPPED", "E01", false), "{old}");
         }
-        for stays in [Some("v3.1.0-test.1"), Some("v3.1.0"), Some("v3.2.0"), Some(VERSION_TAG), None] {
+        for stays in [Some("v3.1.1-test.1"), Some("v3.1.1"), Some("v3.2.0"), None] {
             assert_eq!(start(stays, true), ("CSM_STOPPED", "E01", true), "{stays:?}");
         }
         assert_eq!(this_start("UNLOCKED", "", Some(&log(Some("v3.0.4"), true))), ("UNLOCKED", "", false));
@@ -467,6 +476,18 @@ mod tests {
         assert!(!no_display(&[log(false, false), log(true, false)]) && !no_display(&[log(false, true)]) && !no_display(&[]));
         let menu = RunLogCandidate { menu_action_only: true, ..RunLogCandidate::default() };
         assert!(no_display(&[menu, log(true, false)]));
+    }
+
+    #[test]
+    fn a_damaged_file_is_replaced_where_it_is() {
+        let log = |files_damaged: bool, internal: bool, dxe_run: bool| RunLogCandidate { files_damaged, internal, dxe_run, ..RunLogCandidate::default() };
+        assert_eq!(damaged(&[log(true, false, false)]), Some(true));
+        // The driver of this PC also counts if its log is on a stick that was plugged in.
+        assert_eq!((damaged(&[log(true, true, false)]), damaged(&[log(true, false, true)])), (Some(false), Some(false)));
+        // Only the newest start counts, but not one where the menu only set something up.
+        assert_eq!((damaged(&[log(false, true, true), log(true, true, true)]), damaged(&[])), (None, None));
+        let menu = RunLogCandidate { menu_action_only: true, ..log(false, true, false) };
+        assert_eq!(damaged(&[menu, log(true, true, true)]), Some(false));
     }
 
 

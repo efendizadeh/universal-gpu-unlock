@@ -218,6 +218,7 @@ mod pictures {
             ("01f_rtx20_gemessen", after(start(&out_of_sight), Event::Speed(speed(58.0, "UNLOCKED")))),
             ("01g_laptop", start(&|p: &mut Pc| {
                 p.laptop = true;
+                p.switches = vec![(Switch::Awake, false)];
                 p.modern_standby = true;
             })),
             ("01h_asrock_b760m", start(&|p: &mut Pc| {
@@ -240,6 +241,11 @@ mod pictures {
                 (p.boot, p.boot_number) = ("FAILED", "E02");
                 p.no_display_at_boot = true;
             })),
+            ("03j_datei_beschaedigt", start(&|p: &mut Pc| {
+                installed(p);
+                (p.boot, p.boot_number, p.damaged) = ("FAILED", "E02", Some(false));
+            })),
+            ("03k_datei_beschaedigt_stick", start(&|p: &mut Pc| (p.boot, p.boot_number, p.damaged) = ("FAILED", "E02", Some(true)))),
             ("03f_fast_boot_race", start(&|p: &mut Pc| {
                 installed(p);
                 (p.boot, p.boot_number) = ("FAST_BOOT_RACE", "E10");
@@ -338,6 +344,10 @@ mod pictures {
             ("09e_altes_bios_bitlocker", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Encrypted))),
             ("09f_altes_bios_unbekannt", start(&|p: &mut Pc| (p.uefi, p.to_uefi) = (false, ToUefi::Unknown))),
             ("10_neustart", at(&new, setup_done(true, false, Lock::None))),
+            ("10d_neustart_laptop", at(&|p: &mut Pc| {
+                p.laptop = true;
+                p.switches = vec![(Switch::Unlock, true), (Switch::Awake, false)];
+            }, setup_done(true, false, Lock::None))),
             ("10b_neustart_alles", at(&new, setup_done(false, true, Lock::Failed))),
             ("10c_pause_vorbei", at(&paused, Page::SwitchedOn)),
             ("11_bios_asus", at(&no_key, bios(Topic::SecureBoot, Lock::Paused))),

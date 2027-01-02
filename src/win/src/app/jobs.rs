@@ -369,6 +369,7 @@ fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, 
     let frozen = logs::frozen_menu(&candidate_logs, pc.missed, gpu_unlock::model::FIRMWARE_TAG).filter(|_| replaced.is_none());
     let found = frozen.or_else(|| report::find_log(&candidate_logs, replaced.map(|c| c.instead_of.as_str())));
     facts.hybrid = found.is_some_and(|l| l.from_current_boot && l.hybrid_igpu);
+    facts.from_stick = found.filter(|l| l.from_current_boot).map(started_from_stick);
     let log = found.and_then(|l| read_log(l, &facts.cards));
     let about = about(&pc, message.is_some(), number, measured, speed, &candidate_logs, found.and_then(|l| l.version.as_deref()));
     // A report about the setup says nothing about how the newer version ran here.
@@ -378,6 +379,11 @@ fn problem(message: Option<&str>, number: Option<&str>, measured: Option<bool>, 
     let now = replaced.map(|c| Worked { version: c.version.clone(), date: sys::today() });
     let worked = now.or(pc.worked.clone()).filter(|w| w.version != about.version);
     report::problem(&facts, &about, message, worked.as_ref(), log.as_ref())
+}
+
+/// The automatic driver always comes from this PC, even if its log went to a stick.
+fn started_from_stick(log: &logs::RunLogCandidate) -> bool {
+    !log.internal && !log.dxe_run
 }
 
 fn share(speed: &gpu_speed::SpeedReport, before: Option<f64>) -> Report {
@@ -820,6 +826,9 @@ mod tests {
         // The unlock on the PC has this version already, but the menu has not run yet.
         let current = with(|p| (p.has_partition, p.prepared, p.installed, p.status) = (true, true, true, "up_to_date".into()));
         assert_eq!(again(&current, Some("C:/files")).0, ["check", "install"]);
+        // A damaged file: the unlock is set up and nothing else is missing (#147).
+        let broken = with(|p| (p.has_partition, p.installed, p.status, p.boot, p.damaged) = (true, true, "up_to_date".into(), "FAILED", Some(false)));
+        assert_eq!(again(&broken, Some("C:/files")).0, ["check", "install"]);
         // On the boot partition of Windows, which is almost full now. No drive gives up space for it.
         let turing = with(|p| p.prepared = true);
         assert_eq!(again(&turing, Some("C:/files")).0, ["check", "install"]);

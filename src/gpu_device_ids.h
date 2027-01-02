@@ -41,7 +41,8 @@
   X(0x220bU) /* RTX 3080 (GA102) */ \
   X(0x2216U) /* RTX 3080 12GB (GA102) */ \
   X(0x2414U) /* RTX 3080 (GA103) */ \
-  X(0x2207U) /* CMP 90HX (GA102) */ \
+  X(0x2207U) /* RTX 3070 Ti (GA102) */ \
+  X(0x220dU) /* CMP 90HX (GA102) */ \
   X(0x2482U) /* RTX 3070 Ti (GA104) */ \
   X(0x2484U) /* RTX 3070 (GA104) */ \
   X(0x2486U) /* RTX 3060 Ti (GA104) */ \
@@ -61,8 +62,8 @@
   X(0x2584U) /* RTX 3050 6GB (GA107) */ \
   X(0x25a0U) X(0x25e0U) /* RTX 3050 Ti Laptop (GA107) */ \
   X(0x25a2U) X(0x25a5U) X(0x25e2U) /* RTX 3050 Laptop (GA107) */ \
-  X(0x25ecU) /* RTX 3050 6GB Laptop (GA107) */ \
-  X(0x25adU) X(0x25edU) /* RTX 2050 Mobile / Laptop (GA107) */
+  X(0x25acU) X(0x25ecU) /* RTX 3050 6GB Laptop (GA107) */ \
+  X(0x25a9U) X(0x25adU) X(0x25edU) /* RTX 2050 Mobile / Laptop (GA107) */
 
 #define GU_TURING_DEVICE_IDS(X) \
   X(0x1e04U) X(0x1e07U) X(0x1e02U) /* RTX 2080 Ti, TITAN RTX (TU102) */ \

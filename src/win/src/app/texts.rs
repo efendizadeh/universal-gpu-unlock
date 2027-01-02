@@ -145,6 +145,7 @@ texts! {
     VanguardNote: "Vanguard tested with Secure Boot on. Append AdaUnlock_SecureBoot.cer to db.", "Vanguard mit aktivem Secure Boot getestet. AdaUnlock_SecureBoot.cer per Append zu db hinzufügen.", "已在开启 Secure Boot 时测试 Vanguard。请用 Append 将 AdaUnlock_SecureBoot.cer 追加到 db。";
     FastBootNote: "If the unlock does not work, turn off Fast Boot in the BIOS.", "Klappt die Entsperrung nicht, schalte Fast Boot im BIOS aus.", "如果解锁没有成功，请在 BIOS 中关闭 Fast Boot。";
     BoardB760mTip: "ASRock B760M: turn off Fast Boot and Ultra Fast Boot in the BIOS first.", "ASRock B760M: Schalte vorher Fast Boot und Ultra Fast Boot im BIOS aus.", "ASRock B760M：请先在 BIOS 中关闭 Fast Boot 和 Ultra Fast Boot。";
+    LaptopChargerTip: "Laptop: plug in the charger. After the setup I show you how the card stays unlocked.", "Laptop: Steck das Netzteil an. Nach dem Einrichten zeige ich dir, wie die Karte entsperrt bleibt.", "笔记本：请接通电源。设置完成后，我会告诉你如何让显卡保持解锁。";
     LaptopMuxTip: "Laptop: if the unlock does not work, switch the graphics mode in the BIOS (Hybrid / Discrete).", "Laptop: Klappt die Entsperrung nicht, wechsle im BIOS den Grafikmodus (Hybrid / Discrete).", "笔记本：如果解锁没有成功，请在 BIOS 中切换显卡模式（Hybrid / Discrete）。";
 
     // Why the card is not unlocked
@@ -161,6 +162,11 @@ texts! {
     DidNotWork: "The unlock did not work", "Die Entsperrung hat nicht geklappt", "解锁没有成功";
     RunsNormally: "Your card runs normally, just without the extra AI speed.", "Deine Karte läuft normal, nur ohne das zusätzliche KI-Tempo.", "你的显卡运行正常，只是没有额外的 AI 速度。";
     ColdBootTip: "If a restart does not help, hold Shift while clicking Shut down, then power the PC back on.", "Hilft ein Neustart nicht, halte beim Klick auf Herunterfahren die Umschalttaste (Shift) gedrückt und schalte den PC frisch ein.", "如果重启无效，请按住 Shift 键点击“关机”，再重新开机。";
+    FileDamaged: "A file is damaged", "Eine Datei ist beschädigt", "有一个文件已损坏";
+    FileDamagedWhy: "The unlock checks its files at every start. One of them is damaged on the drive, so it stopped to be safe. Your card runs normally.", "Die Entsperrung prüft ihre Dateien bei jedem Start. Eine davon ist auf dem Laufwerk beschädigt, deshalb hat sie zur Sicherheit angehalten. Deine Karte läuft normal.", "解锁每次启动都会检查自己的文件。驱动器上有一个文件已损坏，为了安全，解锁已停止。你的显卡运行正常。";
+    CopyAgain: "Copy the files again", "Dateien neu kopieren", "重新复制文件";
+    CopyAgainWhy: "Replaces the damaged file. Then restart once.", "Ersetzt die beschädigte Datei. Danach einmal neu starten.", "替换损坏的文件，然后重启一次。";
+    CopyAgainStick: "Replaces the damaged file on the USB stick.", "Ersetzt die beschädigte Datei auf dem USB-Stick.", "替换 U 盘上损坏的文件。";
     NoDisplayTip: "No monitor was detected during boot. Plug a monitor directly into this card, turn it on, then restart — or use a dummy plug if this PC runs without a monitor.", "Beim Start wurde kein Monitor erkannt. Schließe einen Monitor direkt an diese Karte an, schalte ihn ein und starte neu — oder nutze ohne Monitor einen Dummy-Plug.", "启动时未检测到显示器。请将显示器直接接到这张显卡上并开机后重启；如果主机不接显示器，请使用显卡欺骗器。";
     FastBootRaceTip: "The GPU was not ready yet at startup (Fast Boot / Ultra Fast Boot, e.g. ASRock B760M). Turn both off in the BIOS, then restart.", "Die GPU war beim Start noch nicht fertig (Fast Boot / Ultra Fast Boot, z. B. ASRock B760M). Schalte beides im BIOS aus und starte neu.", "启动时显卡尚未初始化完成（Fast Boot / Ultra Fast Boot，例如 ASRock B760M）。请在 BIOS 中关闭这两项，然后重启。";
     FastBootOff: "Turn off Fast Boot", "Fast Boot ausschalten", "关闭 Fast Boot";
@@ -192,6 +198,9 @@ texts! {
     StockSpeed: "The test shows the normal factory speed.", "Der Test zeigt das normale Werkstempo.", "测速显示为出厂速度。";
     LaptopResetTip: "It unlocked at startup, but Windows put the card back to stock. Plug in the charger first, and test again after the restart.", "Beim Start hat die Entsperrung geklappt, unter Windows fiel die Karte aber zurück. Steck zuerst das Netzteil an und miss nach dem Neustart noch einmal.", "启动时已解锁，但 Windows 又把显卡恢复到了原厂速度。请先接通电源，重启后再测速一次。";
     AwakeRestart: "Keep awake and restart", "Wach halten und neu starten", "保持唤醒并重启";
+    AwakeFirstWhy: "Best for laptops, otherwise the unlock can get lost.", "Für Laptops empfohlen, sonst kann die Entsperrung verloren gehen.", "推荐笔记本使用，否则可能会失去解锁。";
+    AwakeLaterWhy: "Saves battery. You can turn it on later.", "Spart Akku. Du kannst es später noch einschalten.", "更省电，之后也可以再开启。";
+    SaveAndCharger: "Save your work first and keep the charger plugged in.", "Speichere vorher deine Arbeit und lass das Netzteil angesteckt.", "请先保存你的工作，并保持电源接通。";
     LaptopAwakeOn: "\"Keep the card awake\" is on. Restart once and test again. If that does not help, report the problem to me.", "„Karte wach halten“ ist an. Starte einmal neu und miss noch einmal. Hilft das nicht, melde mir das Problem.", "“保持显卡唤醒”已开启。请重启一次再测速。如果仍然不行，请向我反馈问题。";
     DefenderBlocked: "Windows Defender blocked a helper file (probably a false alarm). Open Windows Security -> Protection history, restore it, and try again.", "Windows Defender hat eine Hilfsdatei blockiert (wahrscheinlich ein Fehlalarm). Öffne Windows-Sicherheit -> Schutzverlauf, stelle sie wieder her und versuche es noch einmal.", "Windows Defender 拦截了一个辅助文件（很可能是误报）。请打开“Windows 安全中心 -> 保护历史记录”，将其恢复后再重试。";
     JustMeasured: "Just measured", "Gerade gemessen", "刚刚测得";
@@ -203,7 +212,7 @@ texts! {
     SwHibernate: "Show Hibernate in the Start menu", "Ruhezustand im Startmenü anzeigen", "在开始菜单中显示休眠";
     SwHibernateWhy: "Needs no power, card stays unlocked", "Braucht keinen Strom, Karte bleibt entsperrt", "不耗电，显卡保持解锁";
     SwAwake: "Keep the card awake", "Karte wach halten", "保持显卡唤醒";
-    SwAwakeWhy: "For laptops, costs battery", "Für Laptops, kostet Akku", "用于笔记本，会耗电";
+    SwAwakeWhy: "Laptops can lose the unlock without it, costs battery", "Laptops können sonst die Entsperrung verlieren, kostet Akku", "否则笔记本可能失去解锁；会耗电";
     SwSleep: "Hide \"Sleep\" in the Start menu", "„Energie sparen“ im Startmenü ausblenden", "在开始菜单中隐藏“睡眠”";
     SwSleepWhy: "If the card is slow afterwards", "Falls die Karte danach langsam ist", "如果睡眠后显卡变慢";
     SwGsp: "Setting for RTX 20 cards (GSP)", "Einstellung für RTX-20-Karten (GSP)", "RTX 20 显卡设置（GSP）";
